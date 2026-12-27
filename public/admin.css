@@ -1,0 +1,6 @@
+main,nav{max-width:660px}nav{justify-content:space-between}a{color:#208ada;text-decoration:none}
+button,button:hover{background:#1488db;color:white;padding:12px 18px;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+#restore{background:#ce324b}p{line-height:1.5}input{font-size:16px;max-width:100%}
+#file{font-size:14px}#feedback,#statusText{margin-bottom:0}#statusText:empty,#feedback:empty{display:none}
+#localFiles{display:flex;gap:8px;flex-wrap:wrap}#localFiles button{padding:9px 12px;font-size:14px}

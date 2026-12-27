@@ -57,11 +57,24 @@ function render(){
  const d=day.slice(0,5)+String(i+1).padStart(2,'0')+'-01'
  return '<button data-day="'+d+'">'+month(d)+'<small>Прогулок · '+state.walks.filter(r=>r[2].startsWith(d.slice(0,7))).length+'</small></button>'
  }).join('');return}
+ const byDay=new Map()
+ for(const row of state.walks){
+   if(!byDay.has(row[2]))byDay.set(row[2],[[],[]])
+   byDay.get(row[2])[row[5]].push(row)
+ }
  function cell(d){
- const rows=state.walks.filter(r=>r[2]===d),w=(date(d).getUTCDay()+6)%7
- let tags=rows.slice(0,mobile.matches?1:2).map(([,i,,t])=>'<span class="tag" style="'+paint(i)+'">'+names[i]+' '+t+'</span>').join('')
- if(rows.length>2&&!mobile.matches)tags+='<small>+'+(rows.length-2)+'</small>'
- return '<button aria-label="'+full(d)+', прогулок '+rows.length+'" data-day="'+d+'" class="day '+(w>4?'weekend ':'')+(mode&&d.slice(0,7)!==first.slice(0,7)?'outside ':'')+(state.today===d?'current ':'')+(day===d?'selected':'')+'">'+(drum?'<small>'+weekdays[w]+'</small>':'')+Number(d.slice(-2))+tags+'</button>'
+   const groups=byDay.get(d)||[[],[]],w=(date(d).getUTCDay()+6)%7
+   const description=[full(d)]
+   const zones=groups.map((rows,k)=>{
+     const overdue=d<state.today||(d===state.today&&k<state.slot)
+     const status=rows.length?'walked':overdue?'missed':'pending'
+     const info=slots[k]+' — '+(rows.length?rows.map(r=>names[r[1]]+' '+r[3]).join(', '):overdue?'прогулка просрочена':'пока нет отметок')
+     description.push(info)
+     const mark=rows.length?'M3 8l3.3 3.4L13 4.6':overdue?'M4 4l8 8M12 4l-8 8':'M5 8h6'
+     return '<span class="zone '+status+'" title="'+info+'"><svg class="phase"><use href="#phase'+k+'"/></svg><svg class="mark" viewBox="0 0 16 16"><path d="'+mark+'"/></svg></span>'
+   }).join('')
+   const classes=['day',w>4?'weekend':'',mode&&d.slice(0,7)!==first.slice(0,7)?'outside':'',state.today===d?'current':'',day===d?'selected':'']
+   return '<button aria-label="'+description.join('. ')+'" data-day="'+d+'" class="'+classes.join(' ')+'">'+(drum?'<small>'+weekdays[w]+'</small>':'')+Number(d.slice(-2))+'<span class="zones" aria-hidden="true">'+zones+'</span></button>'
  }
  const week=n=>Array.from({length:7},(_,i)=>cell(plus(start,n*7+i))).join('')
  if(drum){

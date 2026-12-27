@@ -1,3 +1,4 @@
+import backups
 import os, json, secrets, sqlite3, hashlib, re
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
@@ -20,6 +21,19 @@ with closing(sqlite3.connect(path)) as db, db:
                CASE WHEN clock <= '03:00' THEN date(day,'-1 day') ELSE day END AS walk_day,
                CASE WHEN clock BETWEEN '03:01' AND '16:00' THEN 0 ELSE 1 END AS slot
         FROM walks""")
+
+    db.execute("""CREATE VIEW IF NOT EXISTS walks_report AS
+SELECT id AS "ID",
+       CASE person
+         WHEN 0 THEN 'Мама' WHEN 1 THEN 'Папа' WHEN 2 THEN 'Артем'
+         WHEN 3 THEN 'Лизон' WHEN 4 THEN 'Макс' WHEN 5 THEN 'Влад'
+         ELSE 'ID ' || person END AS "Имя",
+       day AS "Дата",
+       clock AS "Время",
+       CASE WHEN clock BETWEEN '03:01' AND '16:00' THEN 'Утро' ELSE 'Вечер' END AS "Период",
+       CASE WHEN clock <= '03:00' THEN date(day,'-1 day') ELSE day END AS "День в календаре"
+FROM walks
+ORDER BY day DESC, clock DESC, id DESC;""")
 
 def period(day, clock):
     return ((day - timedelta(days=clock <= '03:00')).isoformat(),
@@ -94,14 +108,24 @@ class Handler(SimpleHTTPRequestHandler):
         with closing(sqlite3.connect(path)) as db:
             self.reply(200,snapshot(db,device,datetime.now(zone)),cookie)
     def do_POST(self):
+        if self.path.startswith("/backup/"):
+            return backups.handle(self,path,datetime.now(zone))
         try:
-            if self.path in ('/cron/reminders','/cron/check'):
+            if self.path in ('/cron/reminders','/cron/check','/cron/backup'):
                 if not push.authorized(self.headers.get('X-Cron-Secret','')):
                     return self.reply(403)
+                if self.path=='/cron/backup':
+                    now=datetime.now(zone)
+                    if not backups.configured():
+                        return self.reply(503)
+                    backups.try_daily(path,now)
+                    saved=(backups.local_dir(path)/(now.date().isoformat()+'.dw')).exists()
+                    return self.reply(200 if saved else 503,dict(saved=saved))
                 if self.path=='/cron/check':
                     with closing(sqlite3.connect(path)) as db:
                         count=db.execute('SELECT count(*) FROM subscriptions').fetchone()[0]
                     return self.reply(200,dict(devices=count,local_time=datetime.now(zone).isoformat(timespec='minutes')))
+                backups.try_daily(path,datetime.now(zone))
                 return self.reply(*push.run())
             size=int(self.headers['Content-Length'])
             if self.headers.get('Content-Type')!='application/json' or not 0<size<4096:raise ValueError()

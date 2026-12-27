@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Резервные копии · Doggie Walk</title>
+<link rel="stylesheet" href="/style.css?v=8"><link rel="stylesheet" href="/admin.css">
+<header><nav><a href="/">‹ Doggie Walk</a><button id="exit" hidden>Выйти</button></nav></header>
+<main>
+<section><h1>Резервные копии</h1>
+<form id="login"><p>Введите ключ администратора из настроек Railway.</p>
+<label>ADMIN_SECRET<input id="secret" type="password" autocomplete="off" required></label><button>Войти</button></form>
+<p id="statusText" role="status"></p></section>
+<div id="controls" hidden>
+<section><h2>Скачать копию</h2><p>Зашифрованный файл содержит всю базу, включая прогулки, подписки и ключи уведомлений. Для восстановления понадобится исходный BACKUP_KEY.</p><button id="download">Скачать файл .dw</button></section>
+<section><h2>Копии на сервере</h2><p>Хранятся последние семь дней с копиями. Нажмите на дату, чтобы скачать файл.</p><div id="localFiles"></div></section>
+<section><h2>Восстановить прогулки</h2><p>Загрузите файл .dw для проверки. Подписки и настройки уведомлений останутся прежними.</p>
+<input id="file" type="file" accept=".dw" aria-label="Выберите файл резервной копии">
+<div id="preview" hidden><p id="summary"></p>
+<p>Текущая история будет заменена целиком. Сначала скачайте её копию. Для подтверждения введите ЗАМЕНИТЬ.</p>
+<input id="confirmText" autocomplete="off" aria-label="Подтверждение замены"><button id="restore" disabled>Заменить историю</button></div>
+<p id="feedback" role="status"></p></section>
+</div></main><script src="/admin.js"></script></html>
