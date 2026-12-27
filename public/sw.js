@@ -1,7 +1,7 @@
 self.addEventListener('push',event=>{
   const message=event.data.json()
   event.waitUntil(self.registration.showNotification('Doggie Walk',{
-    body:message.body,tag:message.tag,icon:'/icon-192.png',lang:'ru'
+    body:message.body,tag:message.tag,icon:'/icon-192.png?v=2',lang:'ru'
   }))
 })
 self.addEventListener('notificationclick',event=>{

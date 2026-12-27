@@ -67,3 +67,5 @@
 [data-theme=dark] #bell.active:after{box-shadow:0 0 0 2px #244564}
 @media(max-width:420px){nav{gap:6px}#bell,#themeBtn{width:33px;height:33px}#bell svg,#themeBtn svg{width:20px}}
 @media(max-width:365px){#status{font-size:0}#status:before{margin:0}}
+
+.brandDog{border-radius:12px;flex:none}@media(max-width:720px){.brandDog{width:34px;height:34px;border-radius:10px}}
