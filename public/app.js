@@ -16,12 +16,29 @@ const date=s=>new Date(s+'T12:00Z'), iso=d=>d.toISOString().slice(0,10), plus=(s
 const fmt=(s,opts)=>date(s).toLocaleDateString('ru',{timeZone:'UTC',...opts}), month=s=>{let a=fmt(s,{month:'long'});return a[0].toUpperCase()+a.slice(1)}, full=s=>fmt(s,{day:'numeric',month:'long',year:'numeric'})
 let state,day,mode=mobile.matches?0:1,entry,version=0,timer
 people.innerHTML=names.map((n,i)=>'<button style="'+paint(i)+'"><b>'+n[0]+'</b>'+n+'</button>').join('')
+const shareFormat=new Intl.NumberFormat('ru',{maximumFractionDigits:1})
 function statsView(){
- const now=state.today,m=monday(now),p=period.selectedIndex
+ const now=state.today,m=monday(now),next=plus(m,7)
+ const inPeriod={
+  all:()=>true,
+  year:d=>d.slice(0,4)===now.slice(0,4),
+  month:d=>d.slice(0,7)===now.slice(0,7),
+  week:d=>d>=m&&d<next
+ }[period.value]
  const totals=names.map(()=>0)
- for(let [,i,d] of state.walks)if([d>=m&&d<plus(m,7),d>=plus(m,-7)&&d<m,d.slice(0,7)==now.slice(0,7),d.slice(0,4)==now.slice(0,4)][p])totals[i]++
- const top=Math.max(...totals),leaders=names.filter((_,i)=>totals[i]===top)
- stats.innerHTML=[['Всего прогулок',totals.reduce((a,b)=>a+b)],['Участников',totals.filter(Boolean).length+' из 6'],['Лидер',!top?'—':leaders.length>1?'Ничья':leaders[0]+' · '+top]].map(([k,v])=>'<div><strong>'+v+'</strong>'+k+'</div>').join('')
+ for(const [,i,d] of state.walks)if(inPeriod(d))totals[i]++
+ const total=totals.reduce((sum,count)=>sum+count,0)
+ const top=totals.map((count,i)=>({count,i})).filter(row=>row.count)
+  .sort((a,b)=>b.count-a.count||a.i-b.i).slice(0,4)
+ const rows=top.map(({count,i})=>{
+  const share=100*count/total
+  const rank=top.findIndex(row=>row.count===count)+1
+  return '<li style="'+paint(i)+'"><span class="rank">'+rank+'</span><span>'+names[i]+'</span>'+
+   '<span class="track"><span style="width:'+share+'%"></span></span>'+
+   '<span class="amount">'+count+'</span><span class="share">'+shareFormat.format(share)+'%</span></li>'
+ }).join('')
+ stats.innerHTML='<div class="total"><strong>'+total+'</strong>Всего прогулок</div>'+
+  '<div class="ranking"><h3>Топ-4</h3>'+(total?'<ol>'+rows+'</ol>':'<span>За этот период прогулок нет</span>')+'</div>'
 }
 const slots=['Утро','Вечер'],hours=['03:01 – 16:00','16:01 – 03:00']
 function details(){
