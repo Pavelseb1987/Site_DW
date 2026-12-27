@@ -1,3 +1,14 @@
+const root=document.documentElement
+function themeLabel(){
+ themeBtn.title=root.dataset.theme==='dark'?'Включить светлую тему':'Включить тёмную тему'
+ themeBtn.setAttribute('aria-label',themeBtn.title)
+}
+themeBtn.onclick=()=>{
+ root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'
+ localStorage.setItem('theme',root.dataset.theme)
+ themeLabel()
+}
+themeLabel()
 const names=['Мама','Папа','Артем','Лизон','Макс','Влад'], colors=['ffeaf2 df5889 ad3565','e3f2ff 3799ea 166aba','e4f8ee 32bc88 19805b','f3eaff a778eb 7a47ba','fff1de f49c3b ac600b','e6edff 667de7 485dc5']
 const paint=i=>colors[i].split(' ').map((v,j)=>'--'+['bg','ink','fg'][j]+':#'+v).join(';')
 const mobile=matchMedia('(max-width:720px)'), weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс']
@@ -14,15 +25,13 @@ function statsView(){
 }
 function details(){
  chosen.textContent=full(day)
- records.innerHTML=state.walks.filter(r=>r[2]===day).map(([id,i,,t])=>'<button class="tag" style="'+paint(i)+'" data-id="'+id+'">'+names[i]+' · '+t+' ✎</button>').join('')
+ records.innerHTML=state.walks.filter(r=>r[2]===day).map(([id,i,,t,mine])=>'<button '+(mine?'':'disabled title="Создано в другом браузере"')+' class="tag" style="'+paint(i)+'" data-id="'+id+'">'+names[i]+' · '+t+(mine?' ✎':'')+'</button>').join('')
  heading.textContent=(mode===2?'':month(day)+' ')+day.slice(0,4)
 }
 function render(){
  if(!state)return
  clearTimeout(timer)
  statsView();details()
- account.hidden=state.owner===null
- account.textContent=names[state.owner]+' · Выйти'
  ;[...modes.children].forEach((b,i)=>b.classList.toggle('active',i===mode))
  const first=day.slice(0,8)+'01',start=mode?monday(first):monday(day),drum=!mode&&mobile.matches
  grid.className=mode===2?'year':drum?'drum':''
@@ -76,28 +85,25 @@ function openForm(i,row){
  person=i;entry=row;editDay=day
  titleText.textContent=names[i];dateText.textContent=full(day)
  clock.value=row?row[3]:state.now.slice(11)
- pin.value='';lock.hidden=state.owner===i;pin.required=!lock.hidden
  remove.hidden=!row;error.textContent='';modal.showModal()
 }
 people.onclick=e=>{
  const b=e.target.closest('button');if(!b||!state)return
  const i=[...people.children].indexOf(b)
- if(i===state.owner)send('/add',{person:i,day,clock:state.now.slice(11)})
- else openForm(i)
+ send('/add',{person:i,day,clock:state.now.slice(11)})
 }
-records.onclick=e=>{const row=state.walks.find(r=>r[0]===Number(e.target.dataset.id));if(row)openForm(row[1],row)}
+records.onclick=e=>{const row=state.walks.find(r=>r[0]===Number(e.target.dataset.id));if(row?.[4])openForm(row[1],row)}
 closeBtn.onclick=()=>modal.close()
 form.onsubmit=e=>{e.preventDefault();send(entry?'/edit':'/add')}
 remove.onclick=()=>{if(confirm('Удалить эту прогулку?'))send('/delete')}
-account.onclick=()=>send('/logout',{person:state.owner})
 async function send(url,body){
  if(save.disabled)return
  save.disabled=true
  try{
- const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{person,day:editDay,clock:clock.value,id:entry?.[0],pin:pin.value})})
- if(!res.ok)throw Error(({403:'Введите правильный PIN-код владельца.',429:'Слишком много попыток. Подождите 5 минут.',404:'Запись уже удалена.'})[res.status]||'Не удалось сохранить.')
+ const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{person,day:editDay,clock:clock.value,id:entry?.[0]})})
+ if(!res.ok)throw Error(({403:'Изменять запись можно только в браузере, где она создана.',404:'Запись уже удалена.'})[res.status]||'Не удалось сохранить.')
  modal.close();await refresh()
- }catch(e){if(modal.open){error.textContent=e.message;lock.hidden=false;pin.required=true}else alert(e.message)}
+ }catch(e){if(modal.open){error.textContent=e.message}else alert(e.message)}
  finally{save.disabled=false}
 }
 async function refresh(){

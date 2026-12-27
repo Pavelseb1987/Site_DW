@@ -1,4 +1,4 @@
-import os, json, secrets, sqlite3, time, re
+import os, json, secrets, sqlite3, hashlib, re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -9,21 +9,10 @@ folder=os.getenv('DATA_DIR','data')
 os.makedirs(folder,exist_ok=True)
 path=folder+'/walks.db'
 zone=ZoneInfo(os.getenv('FAMILY_TZ','Europe/Moscow'))
-names=['Мама','Папа','Артем','Лизон','Макс','Влад']
 with closing(sqlite3.connect(path)) as db, db:
-    db.executescript("""
-    CREATE TABLE IF NOT EXISTS walks(id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER, day TEXT, clock TEXT);
-    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, person INTEGER, expires REAL);
-    CREATE TABLE IF NOT EXISTS attempts(person INTEGER, stamp REAL);
-    CREATE TABLE IF NOT EXISTS pins(person INTEGER PRIMARY KEY, pin TEXT UNIQUE);
-    """)
-    for i in range(6):
-        while not db.execute('select 1 from pins where person=?',(i,)).fetchone():
-            db.execute('insert or ignore into pins values(?,?)',(i,f'{secrets.randbelow(1000000):06}'))
-    db.commit()
-    if __name__=='__main__' and 'pins' in __import__('sys').argv:
-        for i,p in db.execute('select * from pins'): print(names[i],p)
-        raise SystemExit
+    db.execute("CREATE TABLE IF NOT EXISTS walks(id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER, day TEXT, clock TEXT, device TEXT)")
+    if 'device' not in [row[1] for row in db.execute("pragma table_info(walks)")]:
+        db.execute("ALTER TABLE walks ADD COLUMN device TEXT")
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args):
@@ -36,15 +25,23 @@ class Handler(SimpleHTTPRequestHandler):
         if cookie: self.send_header('Set-Cookie',cookie)
         self.end_headers()
         self.wfile.write(body)
-    def owner(self,db):
-        c=SimpleCookie(self.headers.get('Cookie',''))
-        if 'session' in c:
-            row=db.execute('select person from sessions where token=? and expires>?',(c['session'].value,time.time())).fetchone()
-            if row:return row[0]
+    def device(self):
+        cookies=SimpleCookie(self.headers.get('Cookie',''))
+        token=cookies['device'].value if 'device' in cookies else ''
+        if not re.fullmatch('[0-9a-f]{64}',token):
+            token=secrets.token_hex(32)
+        cookie='device='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000'
+        if os.getenv('RAILWAY_ENVIRONMENT'):
+            cookie+='; Secure'
+        return hashlib.sha256(token.encode()).hexdigest(),cookie
+
     def do_GET(self):
         if self.path!='/api':return super().do_GET()
+        device,cookie=self.device()
         with closing(sqlite3.connect(path)) as db:
-            self.reply(200,dict(owner=self.owner(db),now=datetime.now(zone).strftime('%Y-%m-%dT%H:%M'),walks=db.execute('select * from walks order by day,clock,id').fetchall()))
+            rows=db.execute('select id,person,day,clock,device=? from walks order by day,clock,id',(device,)).fetchall()
+            self.reply(200,dict(now=datetime.now(zone).strftime('%Y-%m-%dT%H:%M'),walks=rows),cookie)
+
     def do_POST(self):
         try:
             size=int(self.headers['Content-Length'])
@@ -54,27 +51,15 @@ class Handler(SimpleHTTPRequestHandler):
             if type(i)!=int or not 0<=i<6:raise ValueError()
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute('begin immediate')
-                owner=self.owner(db)
-                if self.path=='/logout':
-                    if owner!=None:db.execute('delete from sessions where token=?',(SimpleCookie(self.headers['Cookie'])['session'].value,))
-                    db.commit()
-                    return self.reply(200,None,'session=; Max-Age=0; Path=/')
-                cookie=None
-                if owner!=i:
-                    now=time.time()
-                    db.execute('delete from attempts where stamp<?',(now-300,))
-                    if db.execute('select count(*) from attempts where person=?',(i,)).fetchone()[0]>=10:return self.reply(429)
-                    if not secrets.compare_digest(str(d.get('pin','')),db.execute('select pin from pins where person=?',(i,)).fetchone()[0]):
-                        db.execute('insert into attempts values(?,?)',(i,now))
-                        return self.reply(403)
-                    token=secrets.token_hex(32)
-                    db.execute('delete from sessions where expires<?',(now,))
-                    db.execute('insert into sessions values(?,?,?)',(token,i,now+2592000))
-                    cookie='session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000'+('; Secure' if os.getenv('RAILWAY_ENVIRONMENT') else '')
+                device,cookie=self.device()
+                if self.path in ['/edit','/delete']:
+                    row=db.execute('select device from walks where id=? and person=?',(d['id'],i)).fetchone()
+                    if not row:return self.reply(404)
+                    if row[0]!=device:return self.reply(403)
                 if self.path in ['/add','/edit']:
                     day,clock=d['day'],d['clock']
                     if datetime.strptime(day+' '+clock,'%Y-%m-%d %H:%M').strftime('%Y-%m-%d %H:%M')!=day+' '+clock:raise ValueError()
-                if self.path=='/add':db.execute('insert into walks(person,day,clock) values(?,?,?)',(i,day,clock))
+                if self.path=='/add':db.execute('insert into walks(person,day,clock,device) values(?,?,?,?)',(i,day,clock,device))
                 elif self.path=='/edit':cur=db.execute('update walks set clock=? where id=? and person=? and day=?',(clock,d['id'],i,day))
                 elif self.path=='/delete':cur=db.execute('delete from walks where id=? and person=?',(d['id'],i))
                 else:raise ValueError()
