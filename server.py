@@ -60,7 +60,12 @@ def store_walk(db, device, data, editing, now):
         db.execute('INSERT INTO walks(person,day,clock,device) VALUES(?,?,?,?)',values+(device,))
     return 200
 
+from reminders import Reminders
+push=Reminders(path,zone,snapshot)
+
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.webmanifest':'application/manifest+json'}
+
     def __init__(self,*args):
         super().__init__(*args,directory='public')
     def reply(self,status,value=None,cookie=None):
@@ -82,15 +87,29 @@ class Handler(SimpleHTTPRequestHandler):
         return hashlib.sha256(token.encode()).hexdigest(),cookie
 
     def do_GET(self):
+        if self.path=='/push/config':
+            return self.reply(200,dict(key=push.public,configured=len(push.secret)>=32))
         if self.path!='/api':return super().do_GET()
         device,cookie=self.device()
         with closing(sqlite3.connect(path)) as db:
             self.reply(200,snapshot(db,device,datetime.now(zone)),cookie)
     def do_POST(self):
         try:
+            if self.path in ('/cron/reminders','/cron/check'):
+                if not push.authorized(self.headers.get('X-Cron-Secret','')):
+                    return self.reply(403)
+                if self.path=='/cron/check':
+                    with closing(sqlite3.connect(path)) as db:
+                        count=db.execute('SELECT count(*) FROM subscriptions').fetchone()[0]
+                    return self.reply(200,dict(devices=count,local_time=datetime.now(zone).isoformat(timespec='minutes')))
+                return self.reply(*push.run())
             size=int(self.headers['Content-Length'])
-            if self.headers.get('Content-Type')!='application/json' or not 0<size<1024:raise ValueError()
+            if self.headers.get('Content-Type')!='application/json' or not 0<size<4096:raise ValueError()
             d=json.loads(self.rfile.read(size))
+            if self.path in ('/push/subscribe','/push/unsubscribe','/push/test'):
+                device,cookie=self.device()
+                status,body=push.manage(self.path,device,d)
+                return self.reply(status,body,cookie)
             i=d['person']
             if type(i)!=int or not 0<=i<6:raise ValueError()
             with closing(sqlite3.connect(path)) as db, db:
@@ -106,7 +125,13 @@ class Handler(SimpleHTTPRequestHandler):
                 elif self.path=='/delete':
                     db.execute('DELETE FROM walks WHERE id=?',(d['id'],))
                 else:raise ValueError()
+                walk=None
+                if self.path=='/add':
+                    walk=db.execute("""SELECT id,person,actual,clock,slot FROM walk_periods
+                                       WHERE id=last_insert_rowid()""").fetchone()
                 db.commit()
+                if walk:
+                    push.walk_added(db,device,walk)
                 self.reply(200,None,cookie)
         except (OverflowError,KeyError,ValueError,TypeError,sqlite3.InterfaceError):self.reply(400)
 
