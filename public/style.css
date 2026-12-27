@@ -86,39 +86,27 @@
 [data-theme=dark] #done{color:#87caff}
 #walker{display:block;width:100%;font-size:16px;padding:12px;margin:7px 0 16px;background-color:#eff5fa;color:#192b40}
 [data-theme=dark] #walker{background:#223648;color:#dbeaf7}
-.zones,.zone,.zoneKey,.zoneKey span{display:flex;align-items:center;justify-content:center}
-.zones{width:100%;max-width:116px;margin-top:2px}
-.zone{flex:1;gap:6px;min-width:0}
-.zone+.zone{border-left:1px solid #8296ab40}
+.zones,.zone{display:flex;align-items:center;justify-content:center}
+.zones{flex-direction:column;gap:3px}
+.zone{gap:6px}
 .phase,.mark{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .phase,.pending{color:#8497ad}
 .mark{stroke-width:2.4}
 .walked{color:#098654;--tint:#d5f6e6}
 .missed{color:#d33845;--tint:#ffe4e6}
-.mark,.zoneKey i{border-radius:50%;background:var(--tint,transparent)}
-.zoneKey{margin-top:16px;gap:18px;font-size:13px;color:#657b92}
-.zoneKey span{gap:5px}
-.zoneKey i{font:700 14px/16px Arial;width:16px;text-align:center}
-.year+.zoneKey{display:none}
-[data-theme=dark] :is(.phase,.pending,.zoneKey){color:#a9bfd4}
+.mark{border-radius:50%;background:var(--tint,transparent)}
+[data-theme=dark] :is(.phase,.pending){color:#a9bfd4}
 [data-theme=dark] .walked{color:#54e7a4;--tint:#154d40}
 [data-theme=dark] .missed{color:#ff929a;--tint:#582d3c}
 .day.selected .phase,.day.selected .pending{color:white}
-.selected .zone+.zone{border-color:#ffffff60}
-@media(min-width:721px) and (max-width:850px){.zone{gap:2px}.zones svg{width:13px;height:13px}}
 @media(max-width:720px){
- .zones{flex-direction:column;gap:3px;margin:0}
  .zone{gap:5px}
- .zone+.zone{border:0}
  .zone svg{width:14px;height:14px}
  .day{padding:6px 1px 8px}
  .week .day{height:99px;gap:6px}
- .zoneKey{gap:10px;font-size:11px;margin-top:12px;flex-wrap:wrap}
- .zoneKey span{gap:3px}
 }
 @media(max-width:380px){
  .zone{gap:2px}.zone svg{width:12px;height:12px}
- .zoneKey{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 }
 [data-theme=dark] .day.selected{background:#137ac6;color:white}
 @media(max-width:360px){#heading{font-size:15px;margin-right:0}.tools{gap:4px}#prev,#next{width:29px;height:30px}#today{font-size:12px;padding:7px 6px}}
