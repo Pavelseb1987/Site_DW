@@ -1,0 +1,12 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Doggie Walk</title>
+<link rel="stylesheet" href="style.css">
+<header><nav><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#309df5"/><g fill="white" transform="rotate(-15 20 20)"><ellipse cx="10" cy="17" rx="3" ry="4"/><ellipse cx="16.5" cy="11.5" rx="3" ry="4"/><ellipse cx="24" cy="11.5" rx="3" ry="4"/><ellipse cx="30" cy="17" rx="3" ry="4"/><path d="M11 26Q20 10 29 26Q31 33 22 30Q20 29 18 30Q9 33 11 26"/></g></svg>Doggie Walk<span id="status">Подключение…</span><button id="account" hidden></button></nav></header>
+<main>
+<section id="banner"><div><h1>Статистика прогулок</h1><select id="period" aria-label="Период"><option>За неделю</option><option>За прошлую неделю</option><option>За месяц</option><option>За год</option></select></div><div id="stats"></div></section>
+<section id="calendar">
+<div class="tools"><h2 id="heading"></h2><button id="prev" aria-label="Назад">‹</button><button id="next" aria-label="Вперёд">›</button><button id="today">Сегодня</button><div id="modes"><button>Неделя</button><button>Месяц</button><button>Год</button></div></div>
+<div id="grid"></div></section>
+<section><div class="line"><h2>Кто гулял?</h2><span id="chosen"></span></div><div id="people"></div><div id="records"></div></section>
+</main>
+<dialog id="modal"><form id="form"><div class="line"><h2 id="titleText"></h2><button type="button" id="closeBtn" aria-label="Закрыть">×</button></div><p id="dateText"></p><label>Время прогулки<input required type="time" id="clock"></label><label id="lock">Личный PIN-код<input type="password" id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6 цифр"></label><p id="error" role="alert"></p><button id="save">Сохранить</button><button type="button" id="remove">Удалить отметку</button></form></dialog>
+<script src="app.js"></script></html>
