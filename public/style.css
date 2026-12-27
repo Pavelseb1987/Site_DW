@@ -81,3 +81,8 @@
 @media(max-width:360px){#banner::after{width:95px;right:0}#banner h1::after{display:none}#banner h1{font-size:15px}}
 @media(max-width:360px){#stats div{padding:0 6px;font-size:11px}#stats div:last-child{padding-right:0}#stats strong{font-size:16px;white-space:nowrap}}
 @media(min-width:721px) and (max-width:850px){#banner h1::after{right:calc(16% + 74px);text-shadow:181px 45px 0 currentColor;font-size:17px}}
+#addWalk{background:#2399ed;color:white;width:100%;margin-top:14px;padding:13px;font-weight:600}
+#done{margin-top:7px;background:#3099ea14;color:#167ac6}
+[data-theme=dark] #done{color:#87caff}
+#walker{display:block;width:100%;font-size:16px;padding:12px;margin:7px 0 16px;background-color:#eff5fa;color:#192b40}
+[data-theme=dark] #walker{background:#223648;color:#dbeaf7}

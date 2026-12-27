@@ -36,7 +36,7 @@ def snapshot(db, device, now):
 
 def store_walk(db, device, data, editing, now):
     person=data['person']
-    if editing:
+    if editing or 'clock' in data or 'day' in data:
         actual=date.fromisoformat(data['day'])
         clock=data['clock']
         if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):

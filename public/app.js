@@ -112,20 +112,36 @@ people.onclick=e=>{
  const i=[...people.children].indexOf(b)
  send('/add',{person:i,selected:day===state.today?null:day})
 }
+walker.add(new Option('Выберите имя',''))
+names.forEach((name,i)=>walker.add(new Option(name,String(i))))
+function openWalk(row){
+ entry=row
+ whoLabel.hidden=walker.disabled=Boolean(row)
+ remove.hidden=!row
+ titleText.textContent=row?names[row[1]]:'Новая отметка'
+ save.textContent=row?'Сохранить':'Добавить'
+ walker.value=''
+ actualDay.value=row?row[6]:day
+ clock.value=row?row[3]:state.now.slice(11)
+ error.textContent=''
+ preview()
+ modal.showModal()
+ if(!row)walker.focus()
+}
+addWalk.onclick=()=>openWalk(null)
 records.onclick=e=>{
  const button=e.target.closest('button')
  if(!button)return
  const row=state.walks.find(r=>r[0]===Number(button.dataset.id))
  if(!row?.[4])return
- entry=row
- titleText.textContent=names[row[1]]
- actualDay.value=row[6];clock.value=row[3]
- error.textContent='';preview();modal.showModal()
+ openWalk(row)
 }
 closeBtn.onclick=()=>modal.close()
 form.onsubmit=e=>{
  e.preventDefault()
- send('/edit',{id:entry[0],person:entry[1],day:actualDay.value,clock:clock.value},preview())
+ const data={person:entry?entry[1]:Number(walker.value),day:actualDay.value,clock:clock.value}
+ if(entry)data.id=entry[0]
+ send(entry?'/edit':'/add',data,preview())
 }
 remove.onclick=()=>{
  confirmText.textContent=names[entry[1]]+' · '+full(entry[6])+' · '+entry[3]
@@ -149,7 +165,7 @@ async function send(url,body,destination){
  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  if(!res.ok)throw Error(({403:'Изменять запись можно только в браузере, где она создана.',404:'Запись уже удалена.',409:'В этом периоде уже есть отметка за этого участника или заняты все 6 мест.'})[res.status]||'Не удалось сохранить.')
  if(destination)day=destination
- if(url==='/add')notify(names[body.person]+' · Прогулка отмечена')
+ if(url==='/add'&&!journal.open)notify(names[body.person]+' · Прогулка отмечена')
  modal.close();await refresh()
  }catch(e){if(modal.open)error.textContent=e.message;else notify(e.message)}
  finally{save.disabled=false}
