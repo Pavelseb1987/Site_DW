@@ -1,5 +1,5 @@
 import os, json, secrets, sqlite3, hashlib, re
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
@@ -13,6 +13,52 @@ with closing(sqlite3.connect(path)) as db, db:
     db.execute("CREATE TABLE IF NOT EXISTS walks(id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER, day TEXT, clock TEXT, device TEXT)")
     if 'device' not in [row[1] for row in db.execute("pragma table_info(walks)")]:
         db.execute("ALTER TABLE walks ADD COLUMN device TEXT")
+
+    # Keep the actual date in walks, including for existing installations.
+    db.execute("""CREATE VIEW IF NOT EXISTS walk_periods AS
+        SELECT id, person, clock, device, day AS actual,
+               CASE WHEN clock <= '03:00' THEN date(day,'-1 day') ELSE day END AS walk_day,
+               CASE WHEN clock BETWEEN '03:01' AND '16:00' THEN 0 ELSE 1 END AS slot
+        FROM walks""")
+
+def period(day, clock):
+    return ((day - timedelta(days=clock <= '03:00')).isoformat(),
+            0 if '03:01' <= clock <= '16:00' else 1)
+
+def snapshot(db, device, now):
+    clock=now.strftime('%H:%M')
+    today,slot=period(now.date(),clock)
+    rows=db.execute("""SELECT id,person,walk_day,clock,device=?,slot,actual
+        FROM walk_periods ORDER BY walk_day,slot,actual,clock,id""",(device,)).fetchall()
+    late='13:30' <= clock <= '16:00' or clock >= '23:30' or clock <= '03:00'
+    warning=late and not any(r[2]==today and r[5]==slot for r in rows)
+    return dict(now=now.strftime('%Y-%m-%dT%H:%M'),today=today,slot=slot,warning=warning,walks=rows)
+
+def store_walk(db, device, data, editing, now):
+    person=data['person']
+    if editing:
+        actual=date.fromisoformat(data['day'])
+        clock=data['clock']
+        if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):
+            raise ValueError()
+    else:
+        clock=now.strftime('%H:%M')
+        actual=now.date()
+        if data.get('selected'):
+            actual=date.fromisoformat(data['selected'])+timedelta(days=clock <= '03:00')
+    day,slot=period(actual,clock)
+    # BEGIN IMMEDIATE in the caller serializes this check with the write.
+    others=db.execute("""SELECT person FROM walk_periods
+        WHERE walk_day=? AND slot=? AND id<>?""",
+        (day,slot,data['id'] if editing else -1)).fetchall()
+    if (person,) in others or len(others)>=6:
+        return 409
+    values=(person,actual.isoformat(),clock)
+    if editing:
+        db.execute('UPDATE walks SET person=?,day=?,clock=? WHERE id=?',values+(data['id'],))
+    else:
+        db.execute('INSERT INTO walks(person,day,clock,device) VALUES(?,?,?,?)',values+(device,))
+    return 200
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args):
@@ -39,9 +85,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path!='/api':return super().do_GET()
         device,cookie=self.device()
         with closing(sqlite3.connect(path)) as db:
-            rows=db.execute('select id,person,day,clock,device=? from walks order by day,clock,id',(device,)).fetchall()
-            self.reply(200,dict(now=datetime.now(zone).strftime('%Y-%m-%dT%H:%M'),walks=rows),cookie)
-
+            self.reply(200,snapshot(db,device,datetime.now(zone)),cookie)
     def do_POST(self):
         try:
             size=int(self.headers['Content-Length'])
@@ -57,16 +101,14 @@ class Handler(SimpleHTTPRequestHandler):
                     if not row:return self.reply(404)
                     if row[0]!=device:return self.reply(403)
                 if self.path in ['/add','/edit']:
-                    day,clock=d['day'],d['clock']
-                    if datetime.strptime(day+' '+clock,'%Y-%m-%d %H:%M').strftime('%Y-%m-%d %H:%M')!=day+' '+clock:raise ValueError()
-                if self.path=='/add':db.execute('insert into walks(person,day,clock,device) values(?,?,?,?)',(i,day,clock,device))
-                elif self.path=='/edit':cur=db.execute('update walks set clock=? where id=? and person=? and day=?',(clock,d['id'],i,day))
-                elif self.path=='/delete':cur=db.execute('delete from walks where id=? and person=?',(d['id'],i))
+                    status=store_walk(db,device,d,self.path=='/edit',datetime.now(zone))
+                    if status!=200:return self.reply(status)
+                elif self.path=='/delete':
+                    db.execute('DELETE FROM walks WHERE id=?',(d['id'],))
                 else:raise ValueError()
-                if self.path!='/add' and not cur.rowcount:return self.reply(404)
                 db.commit()
                 self.reply(200,None,cookie)
-        except (KeyError,ValueError,TypeError,sqlite3.InterfaceError):self.reply(400)
+        except (OverflowError,KeyError,ValueError,TypeError,sqlite3.InterfaceError):self.reply(400)
 
 if __name__=='__main__':
     ThreadingHTTPServer((os.getenv('HOST','127.0.0.1'),int(os.getenv('PORT',8000))),Handler).serve_forever()

@@ -14,18 +14,35 @@ const paint=i=>colors[i].split(' ').map((v,j)=>'--'+['bg','ink','fg'][j]+':#'+v)
 const mobile=matchMedia('(max-width:720px)'), weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс']
 const date=s=>new Date(s+'T12:00Z'), iso=d=>d.toISOString().slice(0,10), plus=(s,n)=>iso(new Date(+date(s)+86400000*n)), monday=s=>plus(s,-((date(s).getUTCDay()+6)%7))
 const fmt=(s,opts)=>date(s).toLocaleDateString('ru',{timeZone:'UTC',...opts}), month=s=>{let a=fmt(s,{month:'long'});return a[0].toUpperCase()+a.slice(1)}, full=s=>fmt(s,{day:'numeric',month:'long',year:'numeric'})
-let state,day,mode=mobile.matches?0:1,person,entry,editDay,version=0,timer
+let state,day,mode=mobile.matches?0:1,entry,version=0,timer
 people.innerHTML=names.map((n,i)=>'<button style="'+paint(i)+'"><b>'+n[0]+'</b>'+n+'</button>').join('')
 function statsView(){
- const now=state.now.slice(0,10),m=monday(now),p=period.selectedIndex
+ const now=state.today,m=monday(now),p=period.selectedIndex
  const totals=names.map(()=>0)
  for(let [,i,d] of state.walks)if([d>=m&&d<plus(m,7),d>=plus(m,-7)&&d<m,d.slice(0,7)==now.slice(0,7),d.slice(0,4)==now.slice(0,4)][p])totals[i]++
  const top=Math.max(...totals),leaders=names.filter((_,i)=>totals[i]===top)
  stats.innerHTML=[['Всего прогулок',totals.reduce((a,b)=>a+b)],['Участников',totals.filter(Boolean).length+' из 6'],['Лидер',!top?'—':leaders.length>1?'Ничья':leaders[0]+' · '+top]].map(([k,v])=>'<div><strong>'+v+'</strong>'+k+'</div>').join('')
 }
+const slots=['Утро','Вечер'],hours=['03:01 – 16:00','16:01 – 03:00']
 function details(){
- chosen.textContent=full(day)
- records.innerHTML=state.walks.filter(r=>r[2]===day).map(([id,i,,t,mine])=>'<button '+(mine?'':'disabled title="Создано в другом браузере"')+' class="tag" style="'+paint(i)+'" data-id="'+id+'">'+names[i]+' · '+t+(mine?' ✎':'')+'</button>').join('')
+ chosen.textContent=full(day)+' · '+slots[state.slot]
+ warning.hidden=!state.warning
+ warnTitle.textContent=state.slot?'Нет отметок о вечерней прогулке':'Нет отметок об утренней прогулке'
+ warnTime.textContent='Отметьте прогулку до '+(state.slot?'03:00':'16:00')+' · '+full(state.today)
+ const rows=state.walks.filter(r=>r[2]===day)
+ ;[...people.children].forEach((b,i)=>{
+   const marked=rows.some(r=>r[1]===i&&r[5]===state.slot)
+   b.disabled=marked
+   b.title=marked?'Уже есть отметка за этот период':'Отметить прогулку'
+ })
+ dayTitle.textContent=full(day)
+ ownership.hidden=!rows.some(r=>!r[4])
+ records.innerHTML=slots.map((name,k)=>{
+   const list=rows.filter(r=>r[5]===k)
+   const buttons=list.map(([id,i,,t,mine,,actual])=>
+    '<button class="tag" style="'+paint(i)+'" data-id="'+id+'" '+(mine?'':'disabled')+'><b>'+names[i][0]+'</b>'+names[i]+'<span>'+(actual===day?'':fmt(actual,{day:'numeric',month:'short'})+' · ')+t+'</span>'+(mine?' ✎':'')+'</button>').join('')
+   return '<div class="group"><div class="line"><h3>'+name+'</h3><small>'+hours[k]+'</small><em>'+list.length+' / 6</em></div>'+(buttons||'<p>Пока нет отметок</p>')+'</div>'
+ }).join('')
  heading.textContent=(mode===2?'':month(day)+' ')+day.slice(0,4)
 }
 function render(){
@@ -44,7 +61,7 @@ function render(){
  const rows=state.walks.filter(r=>r[2]===d),w=(date(d).getUTCDay()+6)%7
  let tags=rows.slice(0,mobile.matches?1:2).map(([,i,,t])=>'<span class="tag" style="'+paint(i)+'">'+names[i]+' '+t+'</span>').join('')
  if(rows.length>2&&!mobile.matches)tags+='<small>+'+(rows.length-2)+'</small>'
- return '<button aria-label="'+full(d)+', прогулок '+rows.length+'" data-day="'+d+'" class="day '+(w>4?'weekend ':'')+(mode&&d.slice(0,7)!==first.slice(0,7)?'outside ':'')+(state.now.startsWith(d)?'current ':'')+(day===d?'selected':'')+'">'+(drum?'<small>'+weekdays[w]+'</small>':'')+Number(d.slice(-2))+tags+'</button>'
+ return '<button aria-label="'+full(d)+', прогулок '+rows.length+'" data-day="'+d+'" class="day '+(w>4?'weekend ':'')+(mode&&d.slice(0,7)!==first.slice(0,7)?'outside ':'')+(state.today===d?'current ':'')+(day===d?'selected':'')+'">'+(drum?'<small>'+weekdays[w]+'</small>':'')+Number(d.slice(-2))+tags+'</button>'
  }
  const week=n=>Array.from({length:7},(_,i)=>cell(plus(start,n*7+i))).join('')
  if(drum){
@@ -77,33 +94,64 @@ function move(n){
  render()
 }
 prev.onclick=()=>move(-1);next.onclick=()=>move(1)
-today.onclick=()=>{if(state){day=state.now.slice(0,10);render()}}
+today.onclick=()=>{if(state){day=state.today;render()}}
 modes.onclick=e=>{if(e.target.tagName==='BUTTON'){mode=[...modes.children].indexOf(e.target);render()}}
-grid.onclick=e=>{const b=e.target.closest('button');if(b){day=b.dataset.day;if(mode===2)mode=1;render()}}
+grid.onclick=e=>{const b=e.target.closest('button');if(b){day=b.dataset.day;if(mode===2){mode=1;render()}else{render();journal.showModal()}}}
 period.onchange=statsView;mobile.onchange=render
-function openForm(i,row){
- person=i;entry=row;editDay=day
- titleText.textContent=names[i];dateText.textContent=full(day)
- clock.value=row?row[3]:state.now.slice(11)
- remove.hidden=!row;error.textContent='';modal.showModal()
+function preview(){
+ if(!actualDay.value||!clock.value||!actualDay.validity.valid){dateText.textContent='';return}
+ const t=clock.value
+ const d=t<='03:00'?plus(actualDay.value,-1):actualDay.value
+ dateText.textContent='В календаре — '+full(d)+' · '+slots[Number(t<='03:00'||t>'16:00')]
+ return d
 }
+clock.oninput=actualDay.oninput=preview
 people.onclick=e=>{
- const b=e.target.closest('button');if(!b||!state)return
+ const b=e.target.closest('button')
+ if(!b||!state)return
  const i=[...people.children].indexOf(b)
- send('/add',{person:i,day,clock:state.now.slice(11)})
+ send('/add',{person:i,selected:day===state.today?null:day})
 }
-records.onclick=e=>{const row=state.walks.find(r=>r[0]===Number(e.target.dataset.id));if(row?.[4])openForm(row[1],row)}
+records.onclick=e=>{
+ const button=e.target.closest('button')
+ if(!button)return
+ const row=state.walks.find(r=>r[0]===Number(button.dataset.id))
+ if(!row?.[4])return
+ entry=row
+ titleText.textContent=names[row[1]]
+ actualDay.value=row[6];clock.value=row[3]
+ error.textContent='';preview();modal.showModal()
+}
 closeBtn.onclick=()=>modal.close()
-form.onsubmit=e=>{e.preventDefault();send(entry?'/edit':'/add')}
-remove.onclick=()=>{if(confirm('Удалить эту прогулку?'))send('/delete')}
-async function send(url,body){
+form.onsubmit=e=>{
+ e.preventDefault()
+ send('/edit',{id:entry[0],person:entry[1],day:actualDay.value,clock:clock.value},preview())
+}
+remove.onclick=()=>{
+ confirmText.textContent=names[entry[1]]+' · '+full(entry[6])+' · '+entry[3]
+ confirmBox.showModal()
+}
+cancelDelete.onclick=()=>confirmBox.close()
+yesDelete.onclick=()=>{
+ confirmBox.close()
+ send('/delete',{id:entry[0],person:entry[1]})
+}
+let noticeTimer
+function notify(text){
+ clearTimeout(noticeTimer)
+ notice.textContent=text
+ noticeTimer=setTimeout(()=>notice.textContent='',4000)
+}
+async function send(url,body,destination){
  if(save.disabled)return
  save.disabled=true
  try{
- const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{person,day:editDay,clock:clock.value,id:entry?.[0]})})
- if(!res.ok)throw Error(({403:'Изменять запись можно только в браузере, где она создана.',404:'Запись уже удалена.'})[res.status]||'Не удалось сохранить.')
+ const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ if(!res.ok)throw Error(({403:'Изменять запись можно только в браузере, где она создана.',404:'Запись уже удалена.',409:'В этом периоде уже есть отметка за этого участника или заняты все 6 мест.'})[res.status]||'Не удалось сохранить.')
+ if(destination)day=destination
+ if(url==='/add')notify(names[body.person]+' · Прогулка отмечена')
  modal.close();await refresh()
- }catch(e){if(modal.open){error.textContent=e.message}else alert(e.message)}
+ }catch(e){if(modal.open)error.textContent=e.message;else notify(e.message)}
  finally{save.disabled=false}
 }
 async function refresh(){
@@ -113,7 +161,8 @@ async function refresh(){
  if(v!==version)return
  s.textContent='Онлайн';s.className='ok'
  if(JSON.stringify(state)!==JSON.stringify(fresh)){
- state=fresh;day??=state.now.slice(0,10);render()
+ if(!day||(!journal.open&&day===state?.today))day=fresh.today
+ state=fresh;render()
  }
  }catch{if(v===version){s.textContent='Нет связи';s.className=''}}
 }
